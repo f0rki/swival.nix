@@ -1,0 +1,48 @@
+diff -ruN a/swival/agent.py b/swival/agent.py
+--- a/swival/agent.py	2026-09-11 11:35:33.731272710 +0000
++++ b/swival/agent.py	2026-09-11 11:35:42.046272526 +0000
+@@ -8212,7 +8212,11 @@
+                 f"which is inside base directory {base_resolved}. "
+                 f"Commands inside the workspace can be modified by the model."
+             )
+-        resolved_commands[name] = str(abs_path)
++        # Run the path PATH lookup produced, not its realpath: multi-call
++        # binaries (busybox, Nix's coreutils) dispatch on argv[0], so
++        # collapsing bin/echo onto bin/coreutils changes which applet runs.
++        # The realpath above is still what the workspace check inspects.
++        resolved_commands[name] = str(Path(cmd_path).absolute())
+     return resolved_commands
+ 
+ 
+diff -ruN a/swival/tools.py b/swival/tools.py
+--- a/swival/tools.py	2026-09-11 11:35:33.749272710 +0000
++++ b/swival/tools.py	2026-09-11 11:35:42.048218680 +0000
+@@ -3349,12 +3349,14 @@
+             candidate = Path(cmd_name)
+             if not candidate.is_absolute():
+                 candidate = Path(base_dir) / candidate
+-            resolved_path = str(candidate.resolve())
++            resolved_path = str(candidate.absolute())
+         else:
+             found = shutil.which(cmd_name, path=child_path)
+             if found is None:
+                 return f"error: command not found on PATH: {cmd_name!r}"
+-            resolved_path = str(Path(found).resolve())
++            # See the note in agent.py: realpath would rewrite a multi-call
++            # binary's argv[0] and run the wrong applet.
++            resolved_path = str(Path(found).absolute())
+     else:
+         if "/" in cmd_name or "\\" in cmd_name:
+             allowed = ", ".join(sorted(resolved_commands)) or "(none)"
+diff -ruN a/tests/conftest.py b/tests/conftest.py
+--- a/tests/conftest.py	2026-09-11 11:35:33.768278465 +0000
++++ b/tests/conftest.py	2026-09-11 11:35:42.048301405 +0000
+@@ -96,7 +96,7 @@
+     path = shutil.which(name)
+     if path is None:
+         pytest.skip(f"{name!r} not found on PATH")
+-    return str(Path(path).resolve())
++    return str(Path(path).absolute())
+ 
+ 
+ def init_git(tmp_path: Path) -> None:

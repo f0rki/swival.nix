@@ -1,0 +1,27 @@
+--- a/setuptools_golang.py
++++ b/setuptools_golang.py
+@@ -17,8 +17,8 @@
+ from typing import Generator
+ from typing import Sequence
+ 
+-from distutils.ccompiler import CCompiler
+-from distutils.dist import Distribution
++from setuptools._distutils.ccompiler import CCompiler
++from setuptools._distutils.dist import Distribution
+ from setuptools import Extension
+ from setuptools.command.build_ext import build_ext as _build_ext
+ 
+@@ -145,8 +145,11 @@
+ 
+             gopath = os.environ.get('SETUPTOOLS_GOLANG_GOPATH', tempdir)
+             env = {'GOPATH': gopath}
+-            cmd_get = ('go', 'get', '-d')
+-            _check_call(cmd_get, cwd=pkg_path, env=env)
++            # A vendored module graph is already complete; `go get` would
++            # only reach out to the network, which offline builds cannot do.
++            if '-mod=vendor' not in os.environ.get('GOFLAGS', ''):
++                cmd_get = ('go', 'get', '-d')
++                _check_call(cmd_get, cwd=pkg_path, env=env)
+ 
+             env.update({
+                 'CGO_CFLAGS': _get_cflags(
