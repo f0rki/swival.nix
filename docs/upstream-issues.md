@@ -10,7 +10,7 @@ Status key: **open** — found here, not yet filed upstream.
 ## 1. Resolved commands are exec'd by realpath, breaking multi-call binaries
 
 - **Status:** open, not yet filed
-- **Affects:** swival 1.0.43 (and every earlier version with this code)
+- **Affects:** swival 1.0.45 (and every earlier version with this code)
 - **Patch:** `nix/preserve-multicall-argv0.patch`
 - **Severity:** on NixOS, every allowlisted coreutils command fails. On a
   busybox-based system (Alpine, most containers) the same code runs the wrong
@@ -80,10 +80,10 @@ same way and so hides the bug from the test suite.
 
 ### Test evidence
 
-With stock 1.0.43 on nixpkgs, 13 tests fail across `test_run_command.py`,
+With stock 1.0.45 on nixpkgs, 24 tests fail across `test_run_command.py`,
 `test_yolo.py`, `test_command_middleware.py`, `test_files_option.py` and
 `test_tools.py`, all with the `Try '…/coreutils --help'` message. With the
-patch applied, all 13 pass.
+patch applied, all 24 pass.
 
 ---
 
@@ -107,13 +107,13 @@ the failures above. Using `.absolute()` makes the helper pass through whatever
 
 ---
 
-## 3. `html-to-markdown` 3.12.3 ships an incomplete `Cargo.lock` (third party)
+## 3. `html-to-markdown` 3.14.3 ships an incomplete `Cargo.lock` (third party)
 
 - **Status:** open, not filed
 - **Affects:** <https://github.com/xberg-io/html-to-markdown>, not swival
 - **Worked around in:** `nix/python-modules/html-to-markdown/default.nix`
 
-The sdist's `crates/html-to-markdown-py/Cargo.lock` has 468 entries but
+The sdist's `crates/html-to-markdown-py/Cargo.lock` has 469 entries but
 contains no entry for `html-to-markdown-rs`, the crate the extension module
 is a thin wrapper around, even though `crates/html-to-markdown-py/Cargo.toml`
 depends on it from crates.io. `cargo build --locked` from an unpacked sdist

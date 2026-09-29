@@ -14,14 +14,14 @@
 
 python3Packages.buildPythonApplication rec {
   pname = "swival";
-  version = "1.0.43";
+  version = "1.0.45";
   pyproject = true;
 
   src = fetchFromGitHub {
     owner = "Swival";
     repo = "swival";
     tag = version;
-    hash = "sha256-l/ji/phgkHMPwq03U8t+OCIFRnWKjH/oPOafoXMiq3I=";
+    hash = "sha256-lPClYYkQ5iuhwOoHSxW61cO0lkm4F8u/ehXs57iXzkk=";
   };
 
   patches = [
@@ -40,7 +40,7 @@ python3Packages.buildPythonApplication rec {
   # nothing in the build config needs 1.32.
   postPatch = ''
     substituteInPlace pyproject.toml \
-      --replace-fail 'requires = ["hatchling>=1.32.0"]' 'requires = ["hatchling"]'
+      --replace-fail 'requires = ["hatchling>=1.32.4"]' 'requires = ["hatchling"]'
   '';
 
   build-system = [ python3Packages.hatchling ];

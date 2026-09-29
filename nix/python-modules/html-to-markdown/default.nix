@@ -12,12 +12,12 @@
 
 let
   pname = "html-to-markdown";
-  version = "3.12.3";
+  version = "3.14.3";
 
   src = fetchPypi {
     pname = "html_to_markdown";
     inherit version;
-    hash = "sha256-jiWgqlV0PcbOt5gZqfInWtpEMitkkwon+7345ERIlRI=";
+    hash = "sha256-ccgkY2yh5jksz4EHnJujGFM2Cb7s5lBQvSl3MulPlhA=";
   };
 
   # The sdist ships a Cargo.lock that is missing the crate the extension module
@@ -66,7 +66,7 @@ let
 
     outputHashMode = "recursive";
     outputHashAlgo = "sha256";
-    outputHash = "sha256-NHG7GaFHR5lUesdSnlWzEybtKuzazNuQGw2JqormTHA=";
+    outputHash = "sha256-zu5EGueAqKUDO97EVVuVJUqSmSvCfgs8qpAiGt/ebsU=";
   };
 in
 buildPythonPackage {

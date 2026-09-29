@@ -4,8 +4,8 @@ Nix packaging for [swival](https://swival.dev/), a small CLI coding agent for
 open AI models.
 
 The package builds from upstream's tagged source and **runs the complete
-upstream test suite as part of the build** — 5550 tests pass, 18 skip, 8 are
-deselected (5558 pass with the optional `metaskills` extra enabled). A
+upstream test suite as part of the build** — 6306 tests pass, 19 skip, 8 are
+deselected (6314 pass with the optional `metaskills` extra enabled). A
 dependency skew that would break swival at runtime shows up as a failed
 `nix build` instead.
 
@@ -90,8 +90,8 @@ nixpkgs supplies all but seven of swival's dependencies. These are defined in
 | Package | Version | Why it is here |
 | --- | --- | --- |
 | `fast-cipher` | 0.2.2 | Absent from nixpkgs. Pure Python, trivial |
-| `html-to-markdown` | 3.12.3 | Absent. PyO3/maturin extension; see notes below |
-| `google-cloud-aiplatform` | 2.1.0 | Absent. Needed by the `geap`/`vertexai` provider |
+| `html-to-markdown` | 3.14.3 | Absent. PyO3/maturin extension; see notes below |
+| `google-cloud-aiplatform` | 2.1.3 | Absent. Needed by the `geap`/`vertexai` provider |
 | `mcp` | 2.2.0 | **nixpkgs has 1.29.0, whose API swival cannot use** |
 | `mcp-types` | 2.2.0 | Split out of `mcp` in 2.x |
 | `setuptools-golang` | 2.9.0 | Build-only, for `starlark-go` |
@@ -107,8 +107,9 @@ version-floor problem:
 - `CallToolResult.isError` → `CallToolResult.is_error`
 - `mcp.server.fastmcp.FastMCP` → `mcp.server.mcpserver.MCPServer`
 
-Eight tests in `tests/test_mcp.py` fail against 1.29.0 with
-`AttributeError: 'Tool' object has no attribute 'input_schema'` and
+Ten tests in `tests/test_mcp.py` fail against 1.29.0 with
+`AttributeError: 'Tool' object has no attribute 'input_schema'`,
+`'CallToolResult' object has no attribute 'is_error'` and
 `unknown MCP tool: …`. mcp 2.2.0's own requirements are all satisfied by
 nixpkgs (`httpx2>=2.5.0`, `starlette>=0.48.0`, `pydantic>=2.12`, …); the only
 new thing it needs is `mcp-types`.
@@ -121,22 +122,25 @@ relaxed with `pythonRelaxDeps`:
 
 | Dependency | Upstream floor | nixpkgs has |
 | --- | --- | --- |
-| `litellm` | `>=1.100.1,<1.101` | 1.98.0 |
+| `litellm` | `>=1.102.0,<1.103` | 1.98.0 |
 | `tiktoken` | `>=0.14.0` | 0.12.0 |
-| `boto3` | `>=1.43.83` | 1.42.31 |
+| `boto3` | `>=1.43.99` | 1.42.31 |
 | `starlette` | `>=1.6.0` | 1.3.1 |
-| `uvicorn` | `>=0.52.4` | 0.51.0 |
-| `httpx2` | `>=2.12.0` | 2.9.1 |
+| `uvicorn` | `>=0.53.0` | 0.51.0 |
+| `httpx2` | `>=2.13.0` | 2.9.1 |
 | `prompt-toolkit` | `>=3.0.53` | 3.0.52 |
 
-`hatchling` (`>=1.32.0` vs 1.31.0) is relaxed separately, by rewriting
+`hatchling` (`>=1.32.4` vs 1.31.0) is relaxed separately, by rewriting
 `[build-system].requires` in `postPatch`, because build-backend requirements
 are checked before `pythonRelaxDeps` gets a chance to act.
 
 **`litellm` is the loosest of these and the one to watch.** Upstream pinned it
-tightly (`>=1.100.1,<1.101`), which usually signals a dependency on internals;
-`pythonRelaxDeps` drops both bounds. The test suite covers it today, but it is
-the most likely thing to break on a future bump of either side.
+tightly (`>=1.102.0,<1.103`), which usually signals a dependency on internals;
+`pythonRelaxDeps` drops both bounds. The gap widened at swival 1.0.45: the
+floor moved from 1.98.0 — exactly what nixpkgs carries — to 1.102.0, so
+nixpkgs is now four point releases below it rather than level with it. The test
+suite still covers it, but this is the most likely thing to break on a future
+bump of either side.
 
 ## Per-package notes
 
@@ -161,8 +165,8 @@ the live Vertex AI API, so `doCheck = false`.
 which cannot derive a version from an sdist. `UV_DYNAMIC_VERSIONING_BYPASS`
 supplies it. mcp's own suite needs dev-only plugins nixpkgs lacks
 (`pytest-examples`, `inline-snapshot`, `dirty-equals`, `strict-no-cover`), so
-it is skipped — swival's eight `test_mcp.py` tests are the real integration
-check, and they run in swival's build.
+it is skipped — the `test_mcp.py` tests in swival's own suite are the real
+integration check, and they run in swival's build.
 
 **`starlark-go`** — a cgo extension built by `setuptools-golang`, which wants
 to run `go get` (network) during the build. The Go module graph is fetched once
@@ -186,11 +190,18 @@ The build runs upstream's full suite via `pytestCheckHook`. Three adjustments:
   a Nix sandbox cannot do.
 - `preCheck` seeds **tiktoken's BPE ranks**. tiktoken downloads
   `cl100k_base.tiktoken` on first use; without it, swival's
-  `_FallbackEncoder` silently counts raw bytes instead of tokens and the
-  token-budget tests in `test_compact.py` fail with a `ContextOverflowError`
-  (600 bytes of `"hello "` measured as 604 "tokens" rather than 100). The file
-  is fetched with `fetchurl` and placed under `TIKTOKEN_CACHE_DIR` at the
-  sha1-of-URL name tiktoken expects.
+  `_FallbackEncoder` counts raw bytes instead of tokens (600 bytes of
+  `"hello "` measured as 604 "tokens" rather than 100). The file is fetched
+  with `fetchurl` and placed under `TIKTOKEN_CACHE_DIR` at the sha1-of-URL name
+  tiktoken expects.
+
+  This is no longer required to keep the suite green. Up to 1.0.43 the missing
+  ranks made the token-budget tests in `test_compact.py` fail with a
+  `ContextOverflowError`; 1.0.44 changed swival to treat context sizes as
+  estimates when tokenizer data is absent — warning once instead of compacting
+  or clamping on a guess — and 1.0.45 passes all 6306 tests with the seeding
+  removed (verified). It is kept so those tests measure real token counts
+  rather than exercising the byte-count fallback.
 
 `preCheck` also sets a writable `HOME` and a git identity, since a good number
 of tests create real repositories.

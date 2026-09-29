@@ -20,13 +20,13 @@
 
 buildPythonPackage rec {
   pname = "google-cloud-aiplatform";
-  version = "2.1.0";
+  version = "2.1.3";
   pyproject = true;
 
   src = fetchPypi {
     pname = "google_cloud_aiplatform";
     inherit version;
-    hash = "sha256-lk7KFg1K9IouBLXuR2+004yEOI8jtEIOLHGzAVHWJb0=";
+    hash = "sha256-bM1Z6b1fMTIJz+G++MSrL1fvLJG5YAPdiAU986V1fcY=";
   };
 
   build-system = [ setuptools ];
