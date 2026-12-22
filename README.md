@@ -56,10 +56,11 @@ repo lives under `nix/`.
 | Output | What it is |
 | --- | --- |
 | `packages.<system>.swival`, `.default` | The CLI |
+| `packages.<system>.swival-mistral` | The f0rki fork (`mistral-support` branch), same expression — see below |
 | `overlays.default` | Adds `swival` and extends `pythonPackagesExtensions` |
 | `devShells.<system>.default` | Upstream's own workflow: `uv`, `python3`, `ruff`, `git` |
 | `devShells.<system>.nix` | swival's build closure, for hacking on the derivation |
-| `checks.<system>.swival` | The package (so `nix flake check` runs the test suite) |
+| `checks.<system>.swival`, `.swival-mistral` | The packages (so `nix flake check` runs both test suites) |
 | `formatter.<system>` | `nixfmt-tree`; run `nix fmt` before committing |
 
 Systems: `x86_64-linux`, `aarch64-linux`, `x86_64-darwin`, `aarch64-darwin`.
@@ -79,6 +80,31 @@ pkgs.swival.override { withMetaskills = true; }
 
 It enables Starlark workflow programs (`(metaskill: starlark)` skills) via
 `starlark-go`, and turns 21 otherwise-skipped tests into passing ones.
+
+### The fork: `swival-mistral`
+
+The flake also builds [f0rki's fork](https://github.com/f0rki/swival)
+(`mistral-support` branch, Mistral provider support) with the *same*
+`swival.nix` expression:
+
+```console
+$ nix build .#swival-mistral
+$ nix profile install github:<you>/swival.nix#swival-mistral
+```
+
+- The branch is a plain source input pinned in `flake.lock`; re-pin it with
+  `nix flake update swival-mistral`.
+- The derivation reads the fork's version from its `pyproject.toml`, so
+  `versionCheckHook` tracks the branch as it moves.
+- Same dependency set and patches as upstream: the fork's
+  `tests/conftest.py`, `tests/test_acp_client.py` and
+  `tests/test_homebrew_runtime_path.py` are identical to upstream 2.0.1,
+  so all three test patches apply unchanged. Its full suite — 7686 tests
+  pass — runs in the build and in `nix flake check`.
+- The binary is still named `swival`, so it conflicts with upstream swival in
+  the same profile — install one or the other.
+- It is deliberately *not* in `overlays.default` (an overlay cannot see
+  flake inputs); it exists as a package and check output only.
 
 ## Dependencies added on top of nixpkgs
 
@@ -204,8 +230,10 @@ of tests create real repositories.
    `nix/python-overlay.nix`. Dropping an entry there is the goal.
 3. Re-check the relaxed floors in the table above; if nixpkgs has caught up,
    remove the name from `pythonRelaxDeps`.
-4. `nix build .#swival`. The test suite gates the result — that is the point of
-   running it in the build.
+4. `nix build .#swival` (and `.#swival-mistral` if the fork moved — re-pin it
+   first with `nix flake update swival-mistral`; the fork package reads its
+   version from the branch's `pyproject.toml`). The test suite gates the
+   result — that is the point of running it in the build.
 5. `nix fmt` before committing.
 
 To refresh a fixed-output hash, set it to

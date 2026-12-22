@@ -18,7 +18,25 @@
     },
     "root": {
       "inputs": {
-        "nixpkgs": "nixpkgs"
+        "nixpkgs": "nixpkgs",
+        "swival-mistral": "swival-mistral"
+      }
+    },
+    "swival-mistral": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797949668,
+        "narHash": "sha256-RMcDx9VXiIja7OfFNT9XTF6lf/lDt1SjdFR3Q7lmMnk=",
+        "owner": "f0rki",
+        "repo": "swival",
+        "rev": "db860662d2e6f45c854c508fb39fb53d4ca03000",
+        "type": "github"
+      },
+      "original": {
+        "owner": "f0rki",
+        "ref": "mistral-support",
+        "repo": "swival",
+        "type": "github"
       }
     }
   },
