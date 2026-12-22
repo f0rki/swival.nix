@@ -3,19 +3,33 @@
 Nix packaging for [swival](https://swival.dev/), a small CLI coding agent for
 open AI models.
 
-The package builds from upstream's tagged source and **runs the complete
-upstream test suite as part of the build** — 7343 tests pass, 31 skip, 7 are
+The package builds from upstream's tagged source and runs the complete
+upstream test suite as part of the build — 7343 tests pass, 31 skip, 7 are
 deselected (7364 pass with the optional `metaskills` extra enabled). A
 dependency skew that would break swival at runtime shows up as a failed
 `nix build` instead.
 
+## Usage
+
 ```console
-$ nix run github:<you>/swival.nix -- --help
-$ nix profile install github:<you>/swival.nix
+$ nix run github:f0rki/swival.nix -- --help
+$ nix profile install github:f0rki/swival.nix
 ```
 
-> Replace `<you>` with wherever this repo ends up; there is no remote
-> configured yet.
+```nix
+{
+  inputs.swival.url = "github:f0rki/swival.nix";
+
+  outputs = { nixpkgs, swival, ... }: {
+    # …either the package
+    environment.systemPackages = [ swival.packages.x86_64-linux.default ];
+
+    # …or the overlay, which also exposes the new Python packages under
+    # `python3Packages`
+    nixpkgs.overlays = [ swival.overlays.default ];
+  };
+}
+```
 
 ## Layout
 
@@ -37,24 +51,7 @@ one patch. It can be dropped into `pkgs/by-name/sw/swival/package.nix`
 unchanged once its dependencies land in nixpkgs. Everything specific to *this*
 repo lives under `nix/`.
 
-## Usage
-
-```nix
-{
-  inputs.swival.url = "github:<you>/swival.nix";
-
-  outputs = { nixpkgs, swival, ... }: {
-    # …either the package
-    environment.systemPackages = [ swival.packages.x86_64-linux.default ];
-
-    # …or the overlay, which also exposes the new Python packages under
-    # `python3Packages`
-    nixpkgs.overlays = [ swival.overlays.default ];
-  };
-}
-```
-
-### Flake outputs
+## Flake outputs
 
 | Output | What it is |
 | --- | --- |
@@ -95,22 +92,6 @@ nixpkgs supplies all but four of swival's dependencies. These are defined in
 | `setuptools-golang` | 2.9.0 | Build-only, for `starlark-go` |
 | `starlark-go` | 1.1.0rc1 | Only for the `metaskills` extra |
 
-### Why `mcp` and `google-cloud-aiplatform` left the overlay
-
-Both used to be packaged here at the exact version upstream's lockfile
-pinned, because nixpkgs either lacked them or carried a major version whose
-API swival cannot use. nixpkgs-unstable now ships `mcp` 2.3.0 (with
-`mcp-types` 2.3.0) and `google-cloud-aiplatform` 2.12.0 — the 2.x APIs swival
-is written against (`Tool.input_schema`, `CallToolResult.is_error`,
-`mcp.server.mcpserver.MCPServer`). What remains is a one-point-release skew
-under upstream's floors (`mcp>=2.4.0`, `google-cloud-aiplatform>=2.13.0`),
-which `swival.nix` relaxes like its other point skews. The 2.3.0 → 2.4.0
-diff is additive, and every name swival imports (`sse_client`,
-`streamable_http_client`, `create_mcp_http_client`, `MCPError`,
-`types.CONNECTION_CLOSED`) exists in 2.3.0; `tests/test_mcp.py` re-verifies
-the integration in every build. Dropping an entry from the overlay is the
-goal, so both went.
-
 ### Version floors that *are* relaxed
 
 Everything else comes from nixpkgs, and a handful of those sit a point release
@@ -127,11 +108,6 @@ relaxed with `pythonRelaxDeps`:
 | `httpx2` | `>=2.18.1` | 2.13.1 |
 | `mcp` | `>=2.4.0,<3` | 2.3.0 |
 | `google-cloud-aiplatform` | `>=2.13.0,<3` | 2.12.0 |
-
-`rich` (15.0.0), `prompt-toolkit` (3.0.53), `rank-bm25` (0.2.2) and
-`hatchling` (1.33.0) now match upstream's floors exactly, so they are not
-relaxed — the `postPatch` that used to rewrite `[build-system].requires`
-for hatchling is gone.
 
 **`litellm` is the loosest of these and the one to watch.** Upstream pinned
 it exactly (`==1.114.2`), which usually signals a dependency on internals;
