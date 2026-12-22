@@ -3,10 +3,12 @@
 Nix packaging for [swival](https://swival.dev/), a small CLI coding agent for
 open AI models.
 
-The package builds from upstream's tagged source and runs the complete
-upstream test suite as part of the build — 7650 tests pass, 33 skip, 7 are
-deselected. A dependency skew that would break swival at runtime shows up as
-a failed `nix build` instead.
+The package builds from upstream's tagged source. The upstream test suite
+(pytest) is *not* run by default — it is the slow part of a from-source build.
+Build with tests via `nix build .#swival-with-tests` (or
+`pkgs.swival.override { doCheck = true; }`); the version check and import check
+still run in every build. A dependency skew that would break swival at
+runtime shows up as a failed `nix build .#swival-with-tests` instead.
 
 ## Usage
 
@@ -55,12 +57,14 @@ repo lives under `nix/`.
 
 | Output | What it is |
 | --- | --- |
-| `packages.<system>.swival`, `.default` | The CLI |
+| `packages.<system>.swival`, `.default` | The CLI (tests skipped; version + import checks still run) |
+| `packages.<system>.swival-with-tests` | Same build with the full pytest suite enabled |
 | `packages.<system>.swival-mistral` | The f0rki fork (`mistral-support` branch), same expression — see below |
+| `packages.<system>.swival-mistral-with-tests` | The fork with its test suite enabled |
 | `overlays.default` | Adds `swival` and extends `pythonPackagesExtensions` |
 | `devShells.<system>.default` | Upstream's own workflow: `uv`, `python3`, `ruff`, `git` |
 | `devShells.<system>.nix` | swival's build closure, for hacking on the derivation |
-| `checks.<system>.swival`, `.swival-mistral` | The packages (so `nix flake check` runs both test suites) |
+| `checks.<system>.swival-with-tests`, `.swival-mistral-with-tests` | The test-enabled builds (so `nix flake check` runs both test suites) |
 | `formatter.<system>` | `nixfmt-tree`; run `nix fmt` before committing |
 
 Systems: `x86_64-linux`, `aarch64-linux`, `x86_64-darwin`, `aarch64-darwin`.
@@ -99,8 +103,8 @@ $ nix profile install github:<you>/swival.nix#swival-mistral
 - Same dependency set and patches as upstream: the fork's
   `tests/conftest.py`, `tests/test_acp_client.py` and
   `tests/test_homebrew_runtime_path.py` are identical to upstream 2.0.1,
-  so all three test patches apply unchanged. Its full suite — 7686 tests
-  pass — runs in the build and in `nix flake check`.
+   so all three test patches apply unchanged. Its full suite — 7686 tests
+   pass — runs in `.#swival-mistral-with-tests` and in `nix flake check`.
 - The binary is still named `swival`, so it conflicts with upstream swival in
   the same profile — install one or the other.
 - It is deliberately *not* in `overlays.default` (an overlay cannot see
@@ -174,7 +178,13 @@ restores it.
 
 ## Test-suite handling
 
-The build runs upstream's full suite via `pytestCheckHook`. Adjustments:
+The default packages skip the test suite — pytest is the slow part of a
+from-source build. `swival.nix` takes `doCheck ? false` (consumed locally, not
+forwarded to `buildPythonApplication`, which would also disable the version
+check) and the flake exposes the test-enabled builds as
+`packages.<system>.swival-with-tests` / `.swival-mistral-with-tests` (and as the
+flake's checks, so `nix flake check` runs both suites). When `doCheck` is true
+the build runs upstream's full suite via `pytestCheckHook`. Adjustments:
 
 - `disabledTestMarks = [ "stress" ]` — wall-clock-sensitive tests that
   upstream's own `make test` excludes too.
@@ -230,10 +240,12 @@ of tests create real repositories.
    `nix/python-overlay.nix`. Dropping an entry there is the goal.
 3. Re-check the relaxed floors in the table above; if nixpkgs has caught up,
    remove the name from `pythonRelaxDeps`.
-4. `nix build .#swival` (and `.#swival-mistral` if the fork moved — re-pin it
-   first with `nix flake update swival-mistral`; the fork package reads its
-   version from the branch's `pyproject.toml`). The test suite gates the
-   result — that is the point of running it in the build.
+4. `nix build .#swival-with-tests` (and `.#swival-mistral-with-tests` if the
+   fork moved — re-pin it first with `nix flake update swival-mistral`; the
+   fork package reads its version from the branch's `pyproject.toml`). The
+   test suite gates the result — that is the point of running it there.
+   `nix build .#swival` stays fast for iteration: it skips pytest but still
+   runs the version and import checks.
 5. `nix fmt` before committing.
 
 To refresh a fixed-output hash, set it to

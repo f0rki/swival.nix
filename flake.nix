@@ -38,8 +38,8 @@
       # The fork's declared version, read from its pyproject so the
       # derivation (and versionCheckHook) always matches what the binary
       # reports, even as the branch moves.
-      forkVersion =
-        (builtins.fromTOML (builtins.readFile "${swival-mistral.outPath}/pyproject.toml")).project.version;
+      forkSrc = swival-mistral.outPath;
+      forkVersion = (builtins.fromTOML (builtins.readFile "${forkSrc}/pyproject.toml")).project.version;
     in
     {
       # Overlay adds `swival` plus the Python dependencies that are not (yet)
@@ -57,17 +57,12 @@
         system:
         let
           pkgs = pkgsFor.${system};
-        in
-        {
-          default = pkgs.swival;
-          inherit (pkgs) swival;
-
           # The fork, built by the same swival.nix expression: same
           # dependency set and patches (its tests/conftest.py,
           # tests/test_acp_client.py and tests/test_homebrew_runtime_path.py
           # are identical to upstream 2.0.1).
           swival-mistral = pkgs.swival.overrideAttrs (old: {
-            src = swival-mistral.outPath;
+            src = forkSrc;
             version = forkVersion;
             passthru = (old.passthru or { }) // {
               # The fork tracks a branch pin, not upstream tags; re-pin
@@ -80,6 +75,18 @@
               changelog = "https://github.com/f0rki/swival/commits/mistral-support";
             };
           });
+        in
+        {
+          default = pkgs.swival;
+          inherit (pkgs) swival;
+          inherit swival-mistral;
+
+          # Same builds with the upstream test suite (pytest) enabled:
+          # `nix build .#swival-with-tests`, `nix build .#swival-mistral-with-tests`.
+          # The default packages skip the tests; versionCheckHook and the
+          # imports check still run either way.
+          swival-with-tests = pkgs.swival.override { doCheck = true; };
+          swival-mistral-with-tests = swival-mistral.override { doCheck = true; };
         }
       );
 
@@ -113,7 +120,7 @@
       );
 
       checks = forAllSystems (system: {
-        inherit (self.packages.${system}) swival swival-mistral;
+        inherit (self.packages.${system}) swival-with-tests swival-mistral-with-tests;
       });
 
       formatter = forAllSystems (system: pkgsFor.${system}.nixfmt-tree);

@@ -10,6 +10,12 @@
   # The `metaskills` extra runs Starlark workflow programs. It drags in a Go
   # toolchain at build time, so it is opt-in.
   withMetaskills ? false,
+  # The upstream test suite (pytest) only runs when this is true, e.g. via
+  # `pkgs.swival.override { doCheck = true; }`. buildPythonApplication ties
+  # doInstallCheck to doCheck, so the flag is consumed here rather than
+  # forwarded: the default build keeps versionCheckHook and the imports
+  # check but skips pytest.
+  doCheck ? false,
 }:
 
 python3Packages.buildPythonApplication rec {
@@ -103,9 +109,11 @@ python3Packages.buildPythonApplication rec {
   '';
 
   nativeCheckInputs = [
+    versionCheckHook
+  ]
+  ++ lib.optionals doCheck [
     git
     python3Packages.pytestCheckHook
-    versionCheckHook
   ];
 
   versionCheckProgramArg = "--version";
@@ -117,7 +125,7 @@ python3Packages.buildPythonApplication rec {
     hash = "sha256-Ijkht27pm96ZW3/3OFE+7xAPtR0YyTWXoRO8/+hlsqc=";
   };
 
-  preCheck = ''
+  preCheck = lib.optionalString doCheck ''
     export HOME=$(mktemp -d)
 
     # For the patched test_acp_client.py: the just-installed binary.
