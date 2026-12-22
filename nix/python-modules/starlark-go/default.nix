@@ -6,6 +6,7 @@
   setuptools,
   setuptools-scm,
   setuptools-golang,
+  wheel,
   go,
   cacert,
   pytestCheckHook,
@@ -13,12 +14,12 @@
 
 let
   pname = "starlark-go";
-  version = "1.0.1";
+  version = "1.1.0rc1";
 
   src = fetchPypi {
     pname = "starlark_go";
     inherit version;
-    hash = "sha256-xGkRQh45WXGyv4TkmlVHWu5+JaTeSWOvv2E325FQmtw=";
+    hash = "sha256-3ybRYHquJ1OCSP+CUuabeIkjMMJEK2JqUlleyEvM7Vs=";
   };
 
   # setuptools-golang shells out to `go build`, which wants the module graph on
@@ -56,6 +57,8 @@ let
 
     outputHashMode = "recursive";
     outputHashAlgo = "sha256";
+    # Unchanged from 1.0.1: 1.1.0rc1 ships the same go.mod/go.sum, so
+    # `go mod vendor` produces a byte-identical tree.
     outputHash = "sha256-pFX3bPGcQf4jkeBR3DOtkWHFEmjV4h8on+RNCPqrlvo=";
   };
 in
@@ -67,6 +70,7 @@ buildPythonPackage {
     setuptools
     setuptools-scm
     setuptools-golang
+    wheel
   ];
 
   nativeBuildInputs = [ go ];

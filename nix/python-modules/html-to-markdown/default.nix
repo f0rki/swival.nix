@@ -12,18 +12,19 @@
 
 let
   pname = "html-to-markdown";
-  version = "3.14.3";
+  version = "4.1.0";
 
   src = fetchPypi {
     pname = "html_to_markdown";
     inherit version;
-    hash = "sha256-ccgkY2yh5jksz4EHnJujGFM2Cb7s5lBQvSl3MulPlhA=";
+    hash = "sha256-kThHTaryVf87BW9rryIXyitkSpmzdwb8zYm3akr+MeA=";
   };
 
-  # The sdist ships a Cargo.lock that is missing the crate the extension module
-  # wraps (`html-to-markdown-rs`, published separately to crates.io), so it
-  # cannot be resolved offline. Complete the lock and vendor in one
-  # fixed-output derivation, then feed both back into the real build.
+  # The sdist ships a Cargo.lock that is missing both the crate the extension
+  # module wraps (`html-to-markdown-rs`, published separately to crates.io)
+  # and the member crate itself (`html-to-markdown-py`), so it cannot be
+  # resolved offline. Complete the lock and vendor in one fixed-output
+  # derivation, then feed both back into the real build.
   cargoVendor = stdenv.mkDerivation {
     name = "${pname}-${version}-cargo-vendor";
     inherit src;
@@ -46,7 +47,7 @@ let
 
       cp crates/html-to-markdown-py/Cargo.lock Cargo.lock
 
-      # Not `--locked`: cargo has to add the one missing entry. It keeps every
+      # Not `--locked`: cargo has to add the missing entries. It keeps every
       # other pin from the shipped lock, and the output hash below covers the
       # completed lock together with the vendor tree.
       cargo vendor "$TMPDIR/vendor"
@@ -66,7 +67,7 @@ let
 
     outputHashMode = "recursive";
     outputHashAlgo = "sha256";
-    outputHash = "sha256-zu5EGueAqKUDO97EVVuVJUqSmSvCfgs8qpAiGt/ebsU=";
+    outputHash = "sha256-VQ8tIjJ8yBegNbui7OT1YiF6WJCtpRJ1KRTkrJugXA8=";
   };
 in
 buildPythonPackage {

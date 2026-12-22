@@ -10,8 +10,9 @@ Status key: **open** — found here, not yet filed upstream.
 ## 1. Resolved commands are exec'd by realpath, breaking multi-call binaries
 
 - **Status:** open, not yet filed
-- **Affects:** swival 1.0.45 (and every earlier version with this code)
-- **Patch:** `nix/preserve-multicall-argv0.patch`
+- **Affects:** swival 1.0.45 through 2.0.0 (and every earlier version with
+  this code; still present at `agent.py:9456` / `tools.py:3766` in 2.0.0)
+- **Patch:** `nix/preserve-multicall-argv0.patch` (rebased per release)
 - **Severity:** on NixOS, every allowlisted coreutils command fails. On a
   busybox-based system (Alpine, most containers) the same code runs the wrong
   applet.
@@ -107,27 +108,71 @@ the failures above. Using `.absolute()` makes the helper pass through whatever
 
 ---
 
-## 3. `html-to-markdown` 3.14.3 ships an incomplete `Cargo.lock` (third party)
+## 3. `html-to-markdown` ships an incomplete `Cargo.lock` (third party)
 
 - **Status:** open, not filed
-- **Affects:** <https://github.com/xberg-io/html-to-markdown>, not swival
+- **Affects:** <https://github.com/xberg-io/html-to-markdown>, not swival;
+  seen in 3.14.3 and again in 4.1.0
 - **Worked around in:** `nix/python-modules/html-to-markdown/default.nix`
 
-The sdist's `crates/html-to-markdown-py/Cargo.lock` has 469 entries but
-contains no entry for `html-to-markdown-rs`, the crate the extension module
-is a thin wrapper around, even though `crates/html-to-markdown-py/Cargo.toml`
-depends on it from crates.io. `cargo build --locked` from an unpacked sdist
-therefore cannot resolve:
+The sdist's `crates/html-to-markdown-py/Cargo.lock` cannot be resolved
+offline. In 3.14.3 it had 469 entries but no entry for
+`html-to-markdown-rs`, the crate the extension module is a thin wrapper
+around, even though `crates/html-to-markdown-py/Cargo.toml` depends on it
+from crates.io. In 4.1.0 it has 462 entries and is missing **both**
+`html-to-markdown-rs` and the `html-to-markdown-py` member crate itself.
+`cargo build --locked` from an unpacked sdist therefore cannot resolve:
 
 ```
 error: no matching package named `html-to-markdown-rs` found
 ```
 
 Any offline or hash-pinned build (Nix, Guix, Bazel, a vendored CI cache) hits
-this. The lock appears to have been generated in a workspace where that crate
-was a path member and then stripped on publish.
+this. The lock appears to have been generated in a workspace where those
+crates were path members and then stripped on publish.
 
 The workaround here runs `cargo vendor` **without** `--locked` inside a
-fixed-output derivation so cargo may add the one missing entry, keeping every
+fixed-output derivation so cargo may add the missing entries, keeping every
 other pin from the shipped lock; the FOD hash then covers the completed lock
 and the vendor tree together.
+
+---
+
+## 4. `fast-cipher` 0.3.0's sdist drops `tests/__init__.py` (third party)
+
+- **Status:** open, not filed
+- **Affects:** <https://pypi.org/project/fast-cipher/> 0.3.0, not swival
+- **Worked around in:** `nix/python-modules/fast-cipher/default.nix`
+  (`postPatch` restores the file)
+
+0.3.0 added `tests/test_scanner.py`, which imports
+`from .test_tokens import KEY, SAMPLE_TOKENS`. The git repo has
+`tests/__init__.py`; the sdist does not, so pytest imports `test_scanner`
+as a top-level module and the relative import fails at collection:
+
+```
+E   ImportError: attempted relative import with no known parent package
+```
+
+Any sdist-based test run (not just Nix) hits this.
+
+---
+
+## 5. `test_acp_client_connects_to_swival_acp_server` assumes a venv layout
+
+- **Status:** open, not yet filed
+- **Affects:** swival 2.0.0 (test added with the ACP client mode in 1.9.x)
+- **Patch:** `nix/acp-client-test-path.patch` (test-only)
+
+```python
+swival_bin = str(Path(sys.executable).parent / "swival")
+```
+
+The test derives the swival binary's path from the running interpreter,
+which only works when the `swival` script is installed next to `python` —
+true in upstream's uv-managed venv, false anywhere the two are installed
+separately (Nix store paths, distro packages, `pip install --user`).
+
+The patch lets the build override the path through a `SWIVAL_TEST_BIN`
+environment variable, falling back to upstream's derivation when the
+variable is unset, so the test still runs unchanged elsewhere.

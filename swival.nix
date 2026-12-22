@@ -14,14 +14,14 @@
 
 python3Packages.buildPythonApplication rec {
   pname = "swival";
-  version = "1.0.45";
+  version = "2.0.0";
   pyproject = true;
 
   src = fetchFromGitHub {
     owner = "Swival";
     repo = "swival";
     tag = version;
-    hash = "sha256-lPClYYkQ5iuhwOoHSxW61cO0lkm4F8u/ehXs57iXzkk=";
+    hash = "sha256-EZVWfl8i55mxIBS/TOD6KPuS9pyHMMw3wsyQc9pzAXU=";
   };
 
   patches = [
@@ -34,26 +34,32 @@ python3Packages.buildPythonApplication rec {
     # on Nix-like systems. Write-up in docs/upstream-issues.md; drop this once
     # upstream carries the fix.
     ./nix/preserve-multicall-argv0.patch
-  ];
 
-  # nixpkgs is one point release behind the floor upstream's lockfile pinned;
-  # nothing in the build config needs 1.32.
-  postPatch = ''
-    substituteInPlace pyproject.toml \
-      --replace-fail 'requires = ["hatchling>=1.32.4"]' 'requires = ["hatchling"]'
-  '';
+    # Test-only: test_acp_client_connects_to_swival_acp_server locates the
+    # swival binary as `Path(sys.executable).parent / "swival"`, which assumes
+    # a venv layout. Under Nix the interpreter and the script live in
+    # different store paths, so the patch lets the build point at the
+    # installed binary via SWIVAL_TEST_BIN (set in preCheck). See
+    # docs/upstream-issues.md §5.
+    ./nix/acp-client-test-path.patch
+  ];
 
   build-system = [ python3Packages.hatchling ];
 
   # Upstream floors every dependency at whatever `uv lock` last resolved, and
   # nixpkgs carries slightly older point releases of the same majors. The test
-  # suite runs green against them; `mcp` was the one skew that mattered and is
-  # packaged at the version upstream asks for instead of being relaxed.
+  # suite runs green against them and gates every build, so the point skews
+  # below are relaxed rather than packaged. `mcp` and
+  # `google-cloud-aiplatform` used to be carried in this repo's overlay at the
+  # exact upstream version; nixpkgs has since gained both (2.3.0 and 2.12.0,
+  # one point release under upstream's floors), so they are relaxed here like
+  # the rest.
   pythonRelaxDeps = [
     "boto3"
+    "google-cloud-aiplatform"
     "httpx2"
     "litellm"
-    "prompt-toolkit"
+    "mcp"
     "starlette"
     "tiktoken"
     "uvicorn"
@@ -108,6 +114,10 @@ python3Packages.buildPythonApplication rec {
   preCheck = ''
     export HOME=$(mktemp -d)
 
+    # For the patched test_acp_client.py: the just-installed binary.
+    # installCheckPhase runs after installPhase, so $out/bin/swival exists.
+    export SWIVAL_TEST_BIN="$out/bin/swival"
+
     export TIKTOKEN_CACHE_DIR=$(mktemp -d)
     # tiktoken keys its cache by sha1 of the download URL.
     cp "$tiktokenCl100kBase" \
@@ -120,11 +130,6 @@ python3Packages.buildPythonApplication rec {
 
   # Wall-clock sensitive; upstream excludes these from `make test` too.
   disabledTestMarks = [ "stress" ];
-
-  disabledTests = [
-    # Resolves a hostname.
-    "test_success_is_counted"
-  ];
 
   pythonImportsCheck = [ "swival" ];
 

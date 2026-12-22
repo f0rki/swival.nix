@@ -1,0 +1,17 @@
+diff -ruN a/tests/test_acp_client.py b/tests/test_acp_client.py
+--- a/tests/test_acp_client.py	2026-12-22 10:01:40.481078715 +0000
++++ b/tests/test_acp_client.py	2026-12-22 10:01:40.589295387 +0000
+@@ -1028,7 +1028,12 @@
+         assert run_main(monkeypatch, tmp_path, "--acp-agent", cmd, "--quiet", "hi") == 1
+ 
+     def test_acp_client_connects_to_swival_acp_server(self, tmp_path: Path):
+-        swival_bin = str(Path(sys.executable).parent / "swival")
++        # Upstream assumes a venv layout where the swival script sits next
++        # to the interpreter; under Nix the two live in different store
++        # paths, so the build passes the installed binary's path explicitly.
++        swival_bin = os.environ.get("SWIVAL_TEST_BIN") or str(
++            Path(sys.executable).parent / "swival"
++        )
+         echo_model = f"{sys.executable} -c \"print('hello from swival server')\""
+         with AcpRpcClient(
+             [
