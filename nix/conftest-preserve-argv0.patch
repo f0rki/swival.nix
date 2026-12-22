@@ -1,0 +1,16 @@
+diff -ruN a/tests/conftest.py b/tests/conftest.py
+--- a/tests/conftest.py	2026-12-22 14:31:41.950741145 +0000
++++ b/tests/conftest.py	2026-12-22 14:31:41.991772222 +0000
+@@ -209,7 +209,11 @@
+     path = shutil.which(name)
+     if path is None:
+         pytest.skip(f"{name!r} not found on PATH")
+-    return str(Path(path).resolve())
++    # Keep the path PATH lookup produced, not its realpath: multi-call
++    # binaries (busybox, Nix's coreutils) dispatch on argv[0], so handing
++    # tests the collapsed path runs the wrong applet. See
++    # docs/upstream-issues.md §2.
++    return str(Path(path).absolute())
+ 
+ 
+ def init_git(tmp_path: Path) -> None:

@@ -1,0 +1,26 @@
+diff -ruN a/tests/test_homebrew_runtime_path.py b/tests/test_homebrew_runtime_path.py
+--- a/tests/test_homebrew_runtime_path.py	2026-12-22 14:45:52.392955483 +0000
++++ b/tests/test_homebrew_runtime_path.py	2026-12-22 14:45:52.480045448 +0000
+@@ -70,7 +70,10 @@
+         for directory in (workspace, user_bin):
+             directory.mkdir()
+         real = tmp_path / "multicall"
+-        real.write_text('#!/bin/sh\nbasename "$0"\n')
++        # No external `basename` here: the fixture's PATH is only
++        # user_bin:/usr/bin:/bin, and the Nix build sandbox has no /usr/bin.
++        # ${0##*/} is the shell-builtin equivalent.
++        real.write_text('#!/bin/sh\necho "${0##*/}"\n')
+         real.chmod(0o755)
+         monkeypatch.setenv("PATH", f"{user_bin}{os.pathsep}/usr/bin:/bin")
+         return workspace, user_bin, real
+@@ -150,7 +153,9 @@
+             str(workspace),
+             resolved,
+             unrestricted=unrestricted,
+-            net_jail=["/bin/echo"],
++            # /bin/echo does not exist in the Nix build sandbox; the
++            # interpreter prints its argument the same way echo would.
++            net_jail=[sys.executable, "-c", "import sys; print(sys.argv[1])"],
+         )
+         assert result.strip() == str(real)
+ 

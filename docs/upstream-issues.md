@@ -1,21 +1,51 @@
 # Upstream issues found while packaging
 
-Things that belong in swival itself rather than in this repo. Each one is
-carried as a patch under `nix/` until upstream takes it.
+Things that belong in swival itself rather than in this repo. Open ones are
+carried as patches under `nix/` until upstream takes them.
 
-Status key: **open** — found here, not yet filed upstream.
+Status key: **open** — found here, not yet filed upstream;
+**fixed** — upstream has taken it, patch dropped.
 
 ---
 
 ## 1. Resolved commands are exec'd by realpath, breaking multi-call binaries
 
-- **Status:** open, not yet filed
+- **Status:** fixed upstream in 2.0.1
 - **Affects:** swival 1.0.45 through 2.0.0 (and every earlier version with
-  this code; still present at `agent.py:9456` / `tools.py:3766` in 2.0.0)
-- **Patch:** `nix/preserve-multicall-argv0.patch` (rebased per release)
+  this code)
+- **Patch:** was `nix/preserve-multicall-argv0.patch`; dropped in 2.0.1.
+  Only the test-helper hunk survives, as `nix/conftest-preserve-argv0.patch`
+  (see §2).
 - **Severity:** on NixOS, every allowlisted coreutils command fails. On a
   busybox-based system (Alpine, most containers) the same code runs the wrong
   applet.
+
+### The upstream fix (2.0.1)
+
+`resolve_commands()` now keeps the realpath for the workspace-containment
+check but execs the path the `PATH` lookup produced, *unless* that path (or
+any link followed to reach it) traverses a directory the model can write —
+then it keeps the realpath, since a model-writable symlink could point
+anywhere:
+
+```python
+found = Path(cmd_path).absolute()
+abs_path = found.resolve()
+if abs_path.is_relative_to(base_resolved):
+    raise ConfigError(...)
+# Programs like cargo or a venv's python need to run under the name of their link.
+# But we can't trust a link that the model could change.
+if not _goes_through(found, [base_resolved, *writable_dirs]):
+    abs_path = found
+resolved_commands[name] = str(abs_path)
+```
+
+The `--yolo` path in `tools.py` likewise uses `Path(found).absolute()`.
+This is a superset of what the carried patch did, plus the writable-dir
+guard. Verified from Nix: with the production hunks dropped, the
+command-execution tests that hand swival its *own* resolution now pass; the
+ones that still fail do so only because the test helper pre-collapses paths
+(§2).
 
 ### What happens
 
@@ -90,8 +120,10 @@ patch applied, all 24 pass.
 
 ## 2. `tests/conftest.py::which_or_skip` hides the above
 
-- **Status:** open, folded into the same patch
-- **Affects:** the test suite only
+- **Status:** open, not yet filed
+- **Affects:** the test suite only; still present at `tests/conftest.py:212`
+  in 2.0.1 (upstream fixed the production code in §1 but not the helper)
+- **Patch:** `nix/conftest-preserve-argv0.patch` (test-only since 2.0.1)
 
 ```python
 def which_or_skip(name: str) -> str:
@@ -105,6 +137,15 @@ already-collapsed path and never exercise the symlink case. On a distro with
 separate coreutils binaries this is invisible; on Nix or busybox it turns into
 the failures above. Using `.absolute()` makes the helper pass through whatever
 `PATH` lookup found, which is what production code sees.
+
+### Test evidence on 2.0.1
+
+With upstream's production fix in place but the helper unpatched, 12
+command-execution tests in `test_run_command.py` / `test_yolo.py` /
+`test_command_middleware.py` fail on Nix with the multicall usage error
+(`Try '/nix/store/…-coreutils/bin/coreutils --help'`): the tests hand swival
+the collapsed dispatcher path as `argv[0]`. With `nix/conftest-preserve-argv0.patch`
+applied, the same subset passes 217/217.
 
 ---
 
@@ -161,7 +202,8 @@ Any sdist-based test run (not just Nix) hits this.
 ## 5. `test_acp_client_connects_to_swival_acp_server` assumes a venv layout
 
 - **Status:** open, not yet filed
-- **Affects:** swival 2.0.0 (test added with the ACP client mode in 1.9.x)
+- **Affects:** swival 2.0.0 and 2.0.1 (still at `tests/test_acp_client.py:1031`
+  in 2.0.1; test added with the ACP client mode in 1.9.x)
 - **Patch:** `nix/acp-client-test-path.patch` (test-only)
 
 ```python
@@ -176,3 +218,31 @@ separately (Nix store paths, distro packages, `pip install --user`).
 The patch lets the build override the path through a `SWIVAL_TEST_BIN`
 environment variable, falling back to upstream's derivation when the
 variable is unset, so the test still runs unchanged elsewhere.
+
+---
+
+## 6. 2.0.1's homebrew runtime-path tests assume a distro filesystem
+
+- **Status:** open, not yet filed
+- **Affects:** swival 2.0.1, `tests/test_homebrew_runtime_path.py`
+  (new in 2.0.1)
+- **Patch:** `nix/homebrew-test-sandbox-paths.patch` (test-only)
+
+Two assumptions break in the Nix build sandbox, which has no `/usr/bin`
+and only `/bin/sh` in `/bin`:
+
+1. The `TestResolveCommandsSymlinks` fixture writes a fake multicall binary
+   `#!/bin/sh\nbasename "$0"` and sets `PATH` to `user_bin:/usr/bin:/bin`.
+   `basename` is not on that PATH in the sandbox, so the script exits 127
+   (`basename: not found`) and `test_symlink_keeps_its_own_name` fails.
+2. `test_network_jail_gets_the_real_program` uses `net_jail=["/bin/echo"]`
+   as a stand-in jail prefix that echoes its argument; `/bin/echo` does not
+   exist in the sandbox, so the spawn fails.
+
+The patch replaces `basename "$0"` with the shell-builtin `echo "${0##*/}"`
+and the `/bin/echo` prefix with
+`[sys.executable, "-c", "import sys; print(sys.argv[1])"]` — identical
+semantics, no distro filesystem assumptions. Note the tests still verify
+the real behavior: the `resolve_commands` assert in
+`test_symlink_keeps_its_own_name` passes unpatched on Nix, confirming
+upstream's §1 fix preserves the link path.

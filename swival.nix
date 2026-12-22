@@ -14,26 +14,24 @@
 
 python3Packages.buildPythonApplication rec {
   pname = "swival";
-  version = "2.0.0";
+  version = "2.0.1";
   pyproject = true;
 
   src = fetchFromGitHub {
     owner = "Swival";
     repo = "swival";
     tag = version;
-    hash = "sha256-EZVWfl8i55mxIBS/TOD6KPuS9pyHMMw3wsyQc9pzAXU=";
+    hash = "sha256-lxtvWnvAqqKnDGn2nJCecRd7hNMNrPnaxpJx+kAeYZU=";
   };
 
   patches = [
-    # swival execs the realpath of every command it resolves, which breaks
-    # multi-call binaries: on Nix systems `which echo` points at
-    # coreutils/bin/echo, a symlink to the single `coreutils` dispatcher that
-    # picks its applet from argv[0]. Keep the looked-up path for exec, and
-    # leave the realpath to the workspace-containment check that needs it.
-    # Not a packaging workaround: it is an upstream bug that only shows up
-    # on Nix-like systems. Write-up in docs/upstream-issues.md; drop this once
-    # upstream carries the fix.
-    ./nix/preserve-multicall-argv0.patch
+    # Test-only: tests/conftest.py::which_or_skip still realpaths the commands
+    # it hands to swival, which runs the wrong applet for multi-call binaries
+    # (Nix's coreutils, busybox). Upstream fixed the production code in 2.0.1
+    # (commands now exec under their link's name, docs/upstream-issues.md §1),
+    # but the helper still collapses the path before the tests see it (§2).
+    # Without this patch 12 command-execution tests fail on Nix.
+    ./nix/conftest-preserve-argv0.patch
 
     # Test-only: test_acp_client_connects_to_swival_acp_server locates the
     # swival binary as `Path(sys.executable).parent / "swival"`, which assumes
@@ -42,6 +40,14 @@ python3Packages.buildPythonApplication rec {
     # installed binary via SWIVAL_TEST_BIN (set in preCheck). See
     # docs/upstream-issues.md §5.
     ./nix/acp-client-test-path.patch
+
+    # Test-only: 2.0.1's test_homebrew_runtime_path.py assumes a distro
+    # filesystem — its fake multicall binary calls `basename` (absent from the
+    # sandbox's /usr/bin-less PATH) and its net_jail prefix is /bin/echo
+    # (absent from the sandbox entirely). The patch swaps both for
+    # sandbox-portable equivalents with identical semantics. See
+    # docs/upstream-issues.md §6.
+    ./nix/homebrew-test-sandbox-paths.patch
   ];
 
   build-system = [ python3Packages.hatchling ];

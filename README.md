@@ -4,10 +4,9 @@ Nix packaging for [swival](https://swival.dev/), a small CLI coding agent for
 open AI models.
 
 The package builds from upstream's tagged source and runs the complete
-upstream test suite as part of the build — 7343 tests pass, 31 skip, 7 are
-deselected (7364 pass with the optional `metaskills` extra enabled). A
-dependency skew that would break swival at runtime shows up as a failed
-`nix build` instead.
+upstream test suite as part of the build — 7650 tests pass, 33 skip, 7 are
+deselected. A dependency skew that would break swival at runtime shows up as
+a failed `nix build` instead.
 
 ## Usage
 
@@ -40,8 +39,9 @@ $ nix profile install github:f0rki/swival.nix
 | `swival.nix` | The package, written as a plain nixpkgs expression |
 | `nix/python-overlay.nix` | Python deps nixpkgs does not carry at usable versions |
 | `nix/python-modules/<name>/` | One nixpkgs-style expression per such dep |
-| `nix/preserve-multicall-argv0.patch` | Patch applied to swival itself |
+| `nix/conftest-preserve-argv0.patch` | Test-only patch (see `docs/upstream-issues.md` §2) |
 | `nix/acp-client-test-path.patch` | Test-only patch (see `docs/upstream-issues.md` §5) |
+| `nix/homebrew-test-sandbox-paths.patch` | Test-only patch (see `docs/upstream-issues.md` §6) |
 | `docs/upstream-issues.md` | Bugs found while packaging that belong upstream |
 | `swival-src/` | Upstream checkout, reference only, gitignored |
 
@@ -103,7 +103,7 @@ relaxed with `pythonRelaxDeps`:
 | `litellm` | `==1.114.2` | 1.113.0 |
 | `tiktoken` | `>=0.14.0` | 0.12.0 |
 | `boto3` | `>=1.45.5` | 1.43.79 |
-| `starlette` | `>=1.11.1` | 1.7.0 |
+| `starlette` | `>=1.11.2` | 1.7.0 |
 | `uvicorn` | `>=0.58.0` | 0.51.0 |
 | `httpx2` | `>=2.18.1` | 2.13.1 |
 | `mcp` | `>=2.4.0,<3` | 2.3.0 |
@@ -152,10 +152,18 @@ The build runs upstream's full suite via `pytestCheckHook`. Adjustments:
 
 - `disabledTestMarks = [ "stress" ]` — wall-clock-sensitive tests that
   upstream's own `make test` excludes too.
+- `nix/conftest-preserve-argv0.patch` — `tests/conftest.py::which_or_skip`
+  still realpaths the commands it hands to swival, which runs the wrong
+  applet for multi-call binaries; without it 12 command-execution tests fail
+  on Nix. Upstream fixed the production side in 2.0.1
+  (`docs/upstream-issues.md` §1); the helper is §2.
 - `nix/acp-client-test-path.patch` — one test located the swival binary as
   `Path(sys.executable).parent / "swival"` (a venv layout); the patch lets
   `preCheck` point it at the installed binary via `SWIVAL_TEST_BIN`. See
   `docs/upstream-issues.md` §5.
+- `nix/homebrew-test-sandbox-paths.patch` — 2.0.1's new homebrew tests assume
+  a distro filesystem (`basename` on PATH, `/bin/echo`); the patch swaps in
+  sandbox-portable equivalents. See `docs/upstream-issues.md` §6.
 - `preCheck` seeds **tiktoken's BPE ranks**. tiktoken downloads
   `cl100k_base.tiktoken` on first use; without it, swival's
   `_FallbackEncoder` counts raw bytes instead of tokens (600 bytes of
